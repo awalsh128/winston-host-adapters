@@ -33,7 +33,7 @@ If you find this project useful, please consider [sponsoring it](https://github.
 npm install @awalsh128/winston-vscode
 ```
 
-The package re-exports everything from [`@awalsh128/winston-host`](https://github.com/awalsh128/winston-host-adapters/tree/staging/packages/winston-host#readme), such as `LazyLogger` and `Benchmark`, so one import covers it. It ships CommonJS with TypeScript types. It runs in the extension host and needs VS Code
+The package re-exports everything from [`@awalsh128/winston-host`](https://github.com/awalsh128/winston-host-adapters/tree/staging/packages/winston-host#readme), such as `LazyLogger` and `Benchmark`, so one import covers it. It ships CommonJS with TypeScript types. It runs in the Node.js extension host and needs VS Code
 1.74 or later, the first version with `LogOutputChannel.onDidChangeLogLevel`.
 
 ## Usage
@@ -223,6 +223,8 @@ async function scan() {
 - `forDocument()` is only on `ExtensionLogger`, not on the child loggers it returns. For more
   context on a document logger, use `child()`, and render the metadata with a custom `format`.
 - `LogOutputChannel` adds its own timestamp and level, so `format` only sets the rest of the line.
+- Web extensions (a `browser` entry point, such as on vscode.dev) aren't supported, because Winston
+  needs Node.js.
 
 ## How it works
 
