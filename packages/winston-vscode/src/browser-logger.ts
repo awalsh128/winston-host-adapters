@@ -1,4 +1,3 @@
-import type { TransformableInfo } from "logform";
 import * as vscode from "vscode";
 import { fromVscodeLogLevel } from "./level";
 import { toLocation } from "./location";
@@ -22,7 +21,11 @@ const SEVERITY: Readonly<Record<LogLevel, number>> = {
 };
 
 /** What a line format gets: the level, the message text, and the location the line is about, if any. */
-export type LineInfo = TransformableInfo & { location?: ReturnType<typeof toLocation> };
+export interface LineInfo {
+  level: LogLevel;
+  message: string;
+  location?: ReturnType<typeof toLocation>;
+}
 
 /** Formats one line of the output channel. */
 export type LineFormat = (info: LineInfo) => string;
