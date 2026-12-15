@@ -25,6 +25,8 @@ export interface LineInfo {
   level: LogLevel;
   message: string;
   location?: ReturnType<typeof toLocation>;
+  /** Metadata passed with the message, then the logger's `child()` metadata, in order. */
+  meta: readonly unknown[];
 }
 
 /** Formats one line of the output channel. */
@@ -96,11 +98,34 @@ function rangeText(location: { line?: number; endLine?: number }): string {
   return `[${location.line}:${location.endLine}]`;
 }
 
-/** The default line format: the location's path and lines as a prefix, then the message text. */
+/**
+ * Formats one metadata value for the end of a line: strings as is, and other values as compact JSON
+ * on one line. Errors keep their stack, as they do in the message.
+ */
+function toMetaText(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (value instanceof Error) {
+    return toLogText(value);
+  }
+
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
+/**
+ * The default line format: the location's path and lines as a prefix, then the message text, then
+ * each metadata value, separated by spaces.
+ */
 function defaultFormat(info: LineInfo): string {
   const location = info.location;
   const prefix = location ? `${location.path}${rangeText(location)}: ` : "";
-  return `${prefix}${info.message}`;
+  return [`${prefix}${info.message}`, ...info.meta.map(toMetaText)].join(" ");
 }
 
 /**
@@ -114,45 +139,54 @@ function defaultFormat(info: LineInfo): string {
  * logger.debug(() => `Response:\n${JSON.stringify(response, null, 2)}`);
  * ```
  *
- * Not included, unlike the Node entry: custom transports, `child()`, Winston formats and file
- * logging. Extra arguments after the message are not written. A line's message is converted to
- * text first (see `toLogText`).
+ * Metadata after the message is written at the end of the line as compact JSON, and `child()` adds
+ * metadata to every line its logger writes. Not included, unlike the Node entry: custom transports,
+ * Winston formats and file logging. A line's message is converted to text first (see `toLogText`).
  */
 export class LazyLogger {
-  /** Creates a logger over shared state, with an optional location for every line it writes. */
+  /** Creates a logger over shared state, with an optional location and metadata for every line it writes. */
   constructor(
     protected readonly state: LoggerState,
     private readonly location?: ReturnType<typeof toLocation>,
+    private readonly childMeta: readonly unknown[] = [],
   ) {}
+
+  /**
+   * Creates a logger that adds `meta` to every line it writes, after the metadata of each call.
+   * Children of children keep the metadata of every level above them.
+   */
+  child(meta: Record<string, unknown>): LazyLogger {
+    return new LazyLogger(this.state, this.location, [...this.childMeta, meta]);
+  }
 
   /** The level lines are logged at, or `"off"` when they are silenced. */
   get level(): LogLevelOrOff {
     return this.state.level;
   }
 
-  /** Logs at error level. */
-  error(message: unknown): void {
-    this.write("error", message);
+  /** Logs at error level. Metadata after the message is written at the end of the line. */
+  error(message: unknown, ...meta: unknown[]): void {
+    this.write("error", message, meta);
   }
 
-  /** Logs at warn level. */
-  warn(message: unknown): void {
-    this.write("warn", message);
+  /** Logs at warn level. Metadata after the message is written at the end of the line. */
+  warn(message: unknown, ...meta: unknown[]): void {
+    this.write("warn", message, meta);
   }
 
-  /** Logs at info level. */
-  info(message: unknown): void {
-    this.write("info", message);
+  /** Logs at info level. Metadata after the message is written at the end of the line. */
+  info(message: unknown, ...meta: unknown[]): void {
+    this.write("info", message, meta);
   }
 
-  /** Logs at debug level. */
-  debug(message: unknown): void {
-    this.write("debug", message);
+  /** Logs at debug level. Metadata after the message is written at the end of the line. */
+  debug(message: unknown, ...meta: unknown[]): void {
+    this.write("debug", message, meta);
   }
 
-  /** Logs at trace level. */
-  trace(message: unknown): void {
-    this.write("trace", message);
+  /** Logs at trace level. Metadata after the message is written at the end of the line. */
+  trace(message: unknown, ...meta: unknown[]): void {
+    this.write("trace", message, meta);
   }
 
   /** Logs at error level, building the message only when the level is enabled. */
@@ -186,7 +220,7 @@ export class LazyLogger {
   }
 
   /** Writes a message, or the result of a function message, if the level is enabled. */
-  private write(level: LogLevel, message: unknown): void {
+  private write(level: LogLevel, message: unknown, meta: unknown[]): void {
     if (!this.isEnabled(level)) {
       return;
     }
@@ -196,6 +230,7 @@ export class LazyLogger {
       level,
       message: toLogText(value),
       location: this.location,
+      meta: [...meta, ...this.childMeta],
     });
     this.state.outputChannel[level](text);
   }
@@ -249,6 +284,11 @@ export class ExtensionLogger extends LazyLogger implements vscode.Disposable {
     if (level !== "off" && previous !== level) {
       this.info(`Log level changed from '${previous}' to '${level}'`);
     }
+  }
+
+  /** Sets the level, as `setLevel()` does. The browser entry has no transports, so there is nothing else to set. */
+  setLogLevel(level: LogLevelOrOff): void {
+    this.setLevel(level);
   }
 
   /**
