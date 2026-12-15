@@ -1,12 +1,12 @@
 /**
- * VS Code adapter for web extensions (vscode.dev, github.dev). Set as the package's `browser`
- * entry, so bundlers for the web use this instead of `index.ts`.
+ * VS Code adapter for web extensions (vscode.dev, github.dev). It is the package's `browser` entry,
+ * so bundlers for the web use it instead of `index.ts`.
  *
- * It logs to a `LogOutputChannel` without Winston or the shared base, which both need Node
- * modules. The names match the Node entry where the feature exists, so an extension can switch
- * between them. Not included: custom transports, `child()`, Winston formats and file logging.
+ * It logs to a `LogOutputChannel` without Winston or the shared base, which both need Node modules.
+ * It has the Node entry's exports except those that build on Winston transports, so log callsites
+ * don't change between the two. `test/entry-parity.test.ts` holds the two entries together.
  */
-export { ExtensionLogger, LazyLogger } from "./browser-logger";
-export type { ExtensionLoggerOptions, LineFormat, LogLevel, LogLevelOrOff } from "./browser-logger";
-export { fromVscodeLogLevel } from "./level";
-export { toLocation } from "./location";
+export * from "./browser-benchmark";
+export * from "./browser-logger";
+export * from "./level";
+export * from "./location";

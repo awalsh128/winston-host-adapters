@@ -33,7 +33,7 @@ If you find this project useful, please consider [sponsoring it](https://github.
 npm install @awalsh128/winston-vscode
 ```
 
-The package re-exports everything from [`@awalsh128/winston-host`](https://github.com/awalsh128/winston-host-adapters/tree/staging/packages/winston-host#readme), such as `LazyLogger` and `Benchmark`, so one import covers it. It ships CommonJS with TypeScript types. It runs in the extension host and needs VS Code
+The package re-exports everything from [`@awalsh128/winston-host`](https://github.com/awalsh128/winston-host-adapters/tree/staging/packages/winston-host#readme), such as `LazyLogger` and `Benchmark`, so one import covers it. It ships CommonJS with TypeScript types. It runs in the desktop and [web](#web-extensions) extension hosts and needs VS Code
 1.74 or later, the first version with `LogOutputChannel.onDidChangeLogLevel`.
 
 ## Usage
@@ -215,6 +215,20 @@ async function scan() {
 - `fromVscodeLogLevel(level)`: maps a `vscode.LogLevel` to a level name, so `Warning` becomes
   `warn` and `Off` becomes `"off"`.
 - `LOG_LEVELS` and `LogLevel`: the level priorities and the level name type.
+
+## Web extensions
+
+Extensions with a `browser` entry point, such as for vscode.dev, use the same import and log calls.
+Bundlers that target the browser pick a build of this package without Winston, which needs Node.js.
+It writes to the output channel only:
+
+- Winston transports, including the `transports` option, `HostLogger` and `OutputChannelTransport`,
+  aren't available.
+- `setFileLogging()` logs a warning and returns `undefined`.
+- Objects are written as JSON, and errors with their stack.
+
+To type-check against that build, set `"customConditions": ["browser"]` in the web build's
+`tsconfig.json`, with `"moduleResolution": "bundler"`.
 
 ## Limitations
 

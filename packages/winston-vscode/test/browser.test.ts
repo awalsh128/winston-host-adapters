@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { ExtensionLogger, LazyLogger } from "../src/browser";
+import { ExtensionLogger, getLocation, LazyLogger } from "../src/browser";
 import { LogLevel, Range, state, Uri, workspace } from "./vscode-stub";
 
 describe("browser entry", () => {
@@ -245,7 +245,7 @@ describe("browser entry", () => {
     it("passes the location to a custom format", () => {
       const custom = new ExtensionLogger({
         name: "Located",
-        format: (info) => `${info.location?.path ?? "-"}|${info.message}`,
+        format: (info) => `${getLocation(info)?.path ?? "-"}|${info.message}`,
       });
 
       custom.forDocument(Uri.file("/ws/src/a.ts") as never).info("x");

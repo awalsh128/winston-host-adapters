@@ -11,8 +11,8 @@ export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
 /** A level, or `"off"`, which silences a logger. */
 export type LogLevelOrOff = LogLevel | "off";
 
-/** Severity of each level; lower is more severe, as in Winston. */
-const SEVERITY: Readonly<Record<LogLevel, number>> = {
+/** Level priorities; lower is more severe. */
+export const LOG_LEVELS: Readonly<Record<LogLevel, number>> = {
   error: 0,
   warn: 1,
   info: 2,
@@ -20,13 +20,19 @@ const SEVERITY: Readonly<Record<LogLevel, number>> = {
   trace: 4,
 };
 
-/** What a line format gets: the level, the message text, and the location the line is about, if any. */
+/** Whether a string is one of the logger's levels. */
+export function isLogLevel(level: string): level is LogLevel {
+  return Object.hasOwn(LOG_LEVELS, level);
+}
+
+/**
+ * What a line format gets, the same shape as in the Node entry: the level, the message as it was
+ * logged, and the metadata of the call and its child loggers as further fields.
+ */
 export interface LineInfo {
-  level: LogLevel;
-  message: string;
-  location?: ReturnType<typeof toLocation>;
-  /** Metadata passed with the message, then the logger's `child()` metadata, in order. */
-  meta: readonly unknown[];
+  level: string;
+  message: unknown;
+  [field: string]: unknown;
 }
 
 /** Formats one line of the output channel. */
@@ -38,10 +44,7 @@ export interface ExtensionLoggerOptions {
   name: string;
   /** Reveals the output channel when the logger is created. Defaults to false. */
   show?: boolean;
-  /**
-   * Formats each line. Defaults to the location prefix and the message text. A custom format
-   * replaces the whole line, so it adds the location itself when it wants it.
-   */
+  /** Formats the message body of each line. Defaults to `defaultFormat`. */
   format?: LineFormat;
   /**
    * The extension's configuration section, such as `"myExt"`. When set, the section's settings are
@@ -60,11 +63,16 @@ interface LoggerState {
   readonly format: LineFormat;
 }
 
+/** An error's stack, which starts with its name and message, or those two when it has no stack. */
+function errorText(error: Error): string {
+  return error.stack ?? `${error.name}: ${error.message}`;
+}
+
 /**
  * Formats a logged value as text: strings as is, errors with their stack, and other values as
  * indented JSON. Values JSON cannot write fall back to `String()`.
  *
- * This is not `util.inspect`, which the Node entry uses, so objects print as JSON here.
+ * The Node entry uses `util.inspect`, so objects look different there.
  */
 export function toLogText(value: unknown): string {
   if (typeof value === "string") {
@@ -72,22 +80,26 @@ export function toLogText(value: unknown): string {
   }
 
   if (value instanceof Error) {
-    return value.stack ?? `${value.name}: ${value.message}`;
+    return errorText(value);
   }
 
+  // JSON writes an error as `{}`, so nested ones are replaced by their text.
+  const replaceErrors = (_key: string, field: unknown) => (field instanceof Error ? errorText(field) : field);
   try {
-    return JSON.stringify(value, null, 2) ?? String(value);
+    return JSON.stringify(value, replaceErrors, 2) ?? String(value);
   } catch {
     return String(value);
   }
 }
 
+type DocumentLocation = ReturnType<typeof toLocation>;
+
 /**
- * Formats a location's lines as `[3]` or `[3:7]`, as the shared base's `rangeText` does. Copied
- * here because the base imports Winston. Returns an empty string when there is no line.
+ * Formats a location's lines, such as `[3]` or `[3:7]`. Returns an empty string when there is no
+ * location or it has no line.
  */
-function rangeText(location: { line?: number; endLine?: number }): string {
-  if (location.line === undefined) {
+export function rangeText(location?: Pick<DocumentLocation, "line" | "endLine">): string {
+  if (location?.line === undefined) {
     return "";
   }
 
@@ -98,34 +110,26 @@ function rangeText(location: { line?: number; endLine?: number }): string {
   return `[${location.line}:${location.endLine}]`;
 }
 
-/**
- * Formats one metadata value for the end of a line: strings as is, and other values as compact JSON
- * on one line. Errors keep their stack, as they do in the message.
- */
-function toMetaText(value: unknown): string {
-  if (typeof value === "string") {
-    return value;
-  }
+/** The location that `forDocument()` loggers attach to each line, if any. */
+export function getLocation(info: LineInfo): DocumentLocation | undefined {
+  const location = info.location as DocumentLocation | undefined;
+  return location && typeof location.path === "string" ? location : undefined;
+}
 
-  if (value instanceof Error) {
-    return toLogText(value);
-  }
-
-  try {
-    return JSON.stringify(value) ?? String(value);
-  } catch {
-    return String(value);
-  }
+/** Message format without the location prefix. An `error` in the metadata follows the message. */
+export function plainFormat(info: LineInfo): string {
+  const message = toLogText(info.message);
+  return info.error ? `${message}\n${toLogText(info.error)}` : message;
 }
 
 /**
- * The default line format: the location's path and lines as a prefix, then the message text, then
- * each metadata value, separated by spaces.
+ * Default message format: the message, prefixed with its location's path and lines when the logger
+ * was made with one. Metadata other than `error` is left to custom formats, as in the Node entry.
  */
-function defaultFormat(info: LineInfo): string {
-  const location = info.location;
+export function defaultFormat(info: LineInfo): string {
+  const location = getLocation(info);
   const prefix = location ? `${location.path}${rangeText(location)}: ` : "";
-  return [`${prefix}${info.message}`, ...info.meta.map(toMetaText)].join(" ");
+  return `${prefix}${plainFormat(info)}`;
 }
 
 /**
@@ -139,54 +143,98 @@ function defaultFormat(info: LineInfo): string {
  * logger.debug(() => `Response:\n${JSON.stringify(response, null, 2)}`);
  * ```
  *
- * Metadata after the message is written at the end of the line as compact JSON, and `child()` adds
- * metadata to every line its logger writes. Not included, unlike the Node entry: custom transports,
- * Winston formats and file logging. A line's message is converted to text first (see `toLogText`).
+ * Metadata after the message, and metadata added by `child()`, reaches the format as fields of its
+ * `info`. Only the parts of Winston's logger that make sense without transports are here.
  */
 export class LazyLogger {
-  /** Creates a logger over shared state, with an optional location and metadata for every line it writes. */
-  constructor(
-    protected readonly state: LoggerState,
-    private readonly location?: ReturnType<typeof toLocation>,
-    private readonly childMeta: readonly unknown[] = [],
-  ) {}
+  /** Metadata added to every line, from this logger and the ones it is a child of. */
+  private defaultMeta: object = {};
 
-  /**
-   * Creates a logger that adds `meta` to every line it writes, after the metadata of each call.
-   * Children of children keep the metadata of every level above them.
-   */
-  child(meta: Record<string, unknown>): LazyLogger {
-    return new LazyLogger(this.state, this.location, [...this.childMeta, meta]);
-  }
+  /** Creates a logger over state it shares with its children. */
+  constructor(protected readonly state: LoggerState) {}
 
   /** The level lines are logged at, or `"off"` when they are silenced. */
   get level(): LogLevelOrOff {
     return this.state.level;
   }
 
-  /** Logs at error level. Metadata after the message is written at the end of the line. */
-  error(message: unknown, ...meta: unknown[]): void {
-    this.write("error", message, meta);
+  /** Whether the logger is silenced. */
+  get silent(): boolean {
+    return this.state.level === "off";
   }
 
-  /** Logs at warn level. Metadata after the message is written at the end of the line. */
-  warn(message: unknown, ...meta: unknown[]): void {
-    this.write("warn", message, meta);
+  /** Whether lines at `level` are logged. */
+  isLevelEnabled(level: LogLevel): boolean {
+    const current = this.state.level;
+    return current !== "off" && LOG_LEVELS[level] <= LOG_LEVELS[current];
   }
 
-  /** Logs at info level. Metadata after the message is written at the end of the line. */
-  info(message: unknown, ...meta: unknown[]): void {
-    this.write("info", message, meta);
+  /**
+   * Sets the level, for this logger and every logger that shares its channel. `"off"` silences them
+   * until another level is set or the channel's level changes.
+   */
+  setLevel(level: LogLevelOrOff): void {
+    const previous = this.state.level;
+    this.state.level = level;
+    if (level !== "off" && previous !== level) {
+      this.info(`Log level changed from '${previous}' to '${level}'`);
+    }
   }
 
-  /** Logs at debug level. Metadata after the message is written at the end of the line. */
-  debug(message: unknown, ...meta: unknown[]): void {
-    this.write("debug", message, meta);
+  /** Creates a child logger that adds `meta` to every line it logs. */
+  child(meta: object): this {
+    const child = Object.create(this) as this;
+    child.defaultMeta = { ...this.defaultMeta, ...meta };
+    return child;
   }
 
-  /** Logs at trace level. Metadata after the message is written at the end of the line. */
-  trace(message: unknown, ...meta: unknown[]): void {
-    this.write("trace", message, meta);
+  /**
+   * Logs a message, or the result of a function that is called only when the level is enabled.
+   *
+   * As in Winston, the first metadata argument's fields become fields of the format's `info`, and
+   * its `message`, such as an error's, is appended to the logged one.
+   */
+  log(level: LogLevel, message: unknown, ...meta: unknown[]): this {
+    if (!this.isLevelEnabled(level)) {
+      return this;
+    }
+
+    const logged: unknown = typeof message === "function" ? message() : message;
+    const [first] = meta;
+    const fields: { message?: unknown } = typeof first === "object" && first !== null ? first : {};
+    const info: LineInfo = {
+      ...this.defaultMeta,
+      ...fields,
+      level,
+      message: fields.message ? `${toLogText(logged)} ${toLogText(fields.message)}` : logged,
+    };
+    this.state.outputChannel[level](this.state.format(info));
+    return this;
+  }
+
+  /** Logs at error level. */
+  error(message: unknown, ...meta: unknown[]): this {
+    return this.log("error", message, ...meta);
+  }
+
+  /** Logs at warn level. */
+  warn(message: unknown, ...meta: unknown[]): this {
+    return this.log("warn", message, ...meta);
+  }
+
+  /** Logs at info level. */
+  info(message: unknown, ...meta: unknown[]): this {
+    return this.log("info", message, ...meta);
+  }
+
+  /** Logs at debug level. */
+  debug(message: unknown, ...meta: unknown[]): this {
+    return this.log("debug", message, ...meta);
+  }
+
+  /** Logs at trace level. */
+  trace(message: unknown, ...meta: unknown[]): this {
+    return this.log("trace", message, ...meta);
   }
 
   /** Logs at error level, building the message only when the level is enabled. */
@@ -216,30 +264,13 @@ export class LazyLogger {
 
   /** Logs at the given level, building the message only when the level is enabled. */
   logLazy(level: LogLevel, getMessage: () => string): void {
-    this[level](getMessage);
+    this.log(level, getMessage);
   }
+}
 
-  /** Writes a message, or the result of a function message, if the level is enabled. */
-  private write(level: LogLevel, message: unknown, meta: unknown[]): void {
-    if (!this.isEnabled(level)) {
-      return;
-    }
-
-    const value = typeof message === "function" ? (message as () => unknown)() : message;
-    const text = this.state.format({
-      level,
-      message: toLogText(value),
-      location: this.location,
-      meta: [...meta, ...this.childMeta],
-    });
-    this.state.outputChannel[level](text);
-  }
-
-  /** Whether lines at `level` are logged: the level is set, and `level` is at least as severe. */
-  private isEnabled(level: LogLevel): boolean {
-    const current = this.state.level;
-    return current !== "off" && SEVERITY[level] <= SEVERITY[current];
-  }
+/** Sets a logger's level; `"off"` silences it until another level is set. */
+export function setLogLevel(logger: LazyLogger, level: LogLevelOrOff): void {
+  logger.setLevel(level);
 }
 
 /**
@@ -275,20 +306,17 @@ export class ExtensionLogger extends LazyLogger implements vscode.Disposable {
   }
 
   /**
-   * Sets the level. `"off"` silences the logger until another level is set or the channel's level
-   * changes.
+   * Does nothing but log a warning when a file is given: web extensions have no local file system.
+   * It is here so code shared with the Node entry can call it.
+   *
+   * @returns Always undefined, the Node entry's result when file logging is off.
    */
-  setLevel(level: LogLevelOrOff): void {
-    const previous = this.state.level;
-    this.state.level = level;
-    if (level !== "off" && previous !== level) {
-      this.info(`Log level changed from '${previous}' to '${level}'`);
+  setFileLogging(filepath?: string, _baseDir?: string): string | undefined {
+    if (filepath?.trim()) {
+      this.warn(`File logging is not available in web extensions, ignoring "${filepath}"`);
     }
-  }
 
-  /** Sets the level, as `setLevel()` does. The browser entry has no transports, so there is nothing else to set. */
-  setLogLevel(level: LogLevelOrOff): void {
-    this.setLevel(level);
+    return undefined;
   }
 
   /**
@@ -296,7 +324,7 @@ export class ExtensionLogger extends LazyLogger implements vscode.Disposable {
    * optional line range, such as `src/a.ts[3:7]: message`.
    */
   forDocument(uri: vscode.Uri, range?: vscode.Range): LazyLogger {
-    return new LazyLogger(this.state, toLocation(uri, range));
+    return this.child({ location: toLocation(uri, range) });
   }
 
   /**

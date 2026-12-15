@@ -28,6 +28,8 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./dist/*.js": "./dist/*.js",
+    "./dist/*": "./dist/*.js",
     "./package.json": "./package.json"
   },
   "files": [
