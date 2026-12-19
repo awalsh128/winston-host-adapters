@@ -6,7 +6,7 @@ import * as winston from "winston";
 import TransportStream from "winston-transport";
 import type { AnnotationProperties, Core } from "./core.js";
 
-/** Converts a location to annotation properties, so errors and warnings point at the file and lines. */
+/** Converts a location to annotation properties, so annotations point at the file and lines. */
 export function toAnnotation(location?: Location): AnnotationProperties | undefined {
   if (!location) {
     return undefined;
@@ -64,7 +64,11 @@ function commandFor(level: string): Command {
  * become annotations (pointing at `info.location` when the line has one), `info` a plain log line,
  * and `debug` and `trace` debug lines, which the runner shows only when debug logging is on.
  *
- * Lines default to the plain message; pass `format` for something else. It works with any Winston logger, so there is no need for `HostLogger`:
+ * An `info` line with `notice: true` becomes a notice annotation, for what a reader of the run
+ * should see that is not a problem: `logger.info("Skipped ldconfig", { notice: true })`.
+ *
+ * Lines default to the plain message; pass `format` for something else. It works with any Winston
+ * logger, so there is no need for `HostLogger`:
  *
  * ```ts
  * const logger = winston.createLogger({ transports: [new ActionsTransport()] });
@@ -86,6 +90,8 @@ export class ActionsTransport extends TransportStream {
     const command = commandFor(String(info[LEVEL] ?? info.level ?? "info"));
     if (command === "error" || command === "warning") {
       this.core[command](message, toAnnotation(getLocation(info)));
+    } else if (command === "info" && info.notice === true && this.core.notice) {
+      this.core.notice(message, toAnnotation(getLocation(info)));
     } else {
       this.core[command](message);
     }

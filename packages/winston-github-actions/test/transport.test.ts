@@ -15,6 +15,7 @@ function fakeCore(): Core & { calls: Call[] } {
     calls,
     info: record("info"),
     debug: record("debug"),
+    notice: record("notice"),
     warning: record("warning"),
     error: record("error"),
     startGroup: record("startGroup"),
@@ -54,6 +55,34 @@ describe("ActionsTransport", () => {
     logger.child({ location: { path: "a.ts", line: 3, endLine: 5 } }).warn("careful");
     await flush();
     expect(core.calls).to.deep.equal([["warning", "careful", { file: "a.ts", startLine: 3, endLine: 5 }]]);
+  });
+
+  for (const { level, command } of [
+    { level: "error", command: "error" },
+    { level: "warn", command: "warning" },
+    { level: "info", command: "notice" },
+    { level: "debug", command: "debug" },
+  ]) {
+    it(`writes a ${level} line flagged as a notice through ${command}`, async () => {
+      const core = fakeCore();
+      const logger = winston.createLogger({ level: "debug", transports: [new ActionsTransport({ core })] });
+
+      logger.log(level, "skipped", { notice: true });
+      await flush();
+
+      expect(core.calls.map(([method]) => method)).to.deep.equal([command]);
+    });
+  }
+
+  it("writes a notice as info when the core has no notice", async () => {
+    const core = fakeCore();
+    delete core.notice;
+    const logger = winston.createLogger({ transports: [new ActionsTransport({ core })] });
+
+    logger.info("skipped", { notice: true });
+    await flush();
+
+    expect(core.calls).to.deep.equal([["info", "skipped"]]);
   });
 
   it("writes the formatted line when the transport has a format", async () => {

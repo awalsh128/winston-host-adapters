@@ -23,6 +23,7 @@ function fakeCore(debug = false): Core & { calls: Call[] } {
     calls,
     info: record("info"),
     debug: record("debug"),
+    notice: record("notice"),
     warning: record("warning"),
     error: record("error"),
     startGroup: record("startGroup"),
@@ -116,6 +117,15 @@ describe("winston-github-actions", () => {
         ["warning", "iffy", props],
         ["info", "fine"],
       ]);
+    });
+
+    it("writes an info line flagged as a notice as an annotation at its location", async () => {
+      make();
+
+      logger.forLocation({ path: "src/a.ts", line: 3 }).info("skipped", { notice: true });
+      await flush();
+
+      expect(core.calls).to.deep.equal([["notice", "skipped", { file: "src/a.ts", startLine: 3 }]]);
     });
 
     it("builds lazy messages only when the level is enabled", async () => {

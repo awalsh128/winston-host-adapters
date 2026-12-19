@@ -5,7 +5,7 @@ through [`@actions/core`](https://github.com/actions/toolkit/tree/main/packages/
 [winston host adapters](https://github.com/awalsh128/winston-host-adapters#readme), and an unofficial
 extension of Winston, not affiliated with the Winston project.
 
-- 📌 **Annotations**: errors and warnings can point at a file and lines.
+- 📌 **Annotations**: errors, warnings and notices can point at a file and lines.
 - 🐞 **Follows the runner's debug setting**: `RUNNER_DEBUG` or `ACTIONS_STEP_DEBUG` turns on `debug`
   and `trace`, with no level to set by hand.
 - 📂 **Groups**: wraps work in a collapsible group and logs how long it took.
@@ -33,12 +33,20 @@ logger.debugLazy(() => `Config: ${JSON.stringify(config)}`); // only built when 
 
 ## Levels
 
-| Logger method    | `@actions/core`                                  | Shown                    |
-| ---------------- | ------------------------------------------------ | ------------------------ |
-| `error`          | `error`, with file and lines from the location   | Always                   |
-| `warn`           | `warning`, with file and lines from the location | Always                   |
-| `info`           | `info`                                           | Always                   |
-| `debug`, `trace` | `debug`                                          | When debug logging is on |
+| Logger method                  | `@actions/core`                                  | Shown                    |
+| ------------------------------ | ------------------------------------------------ | ------------------------ |
+| `error`                        | `error`, with file and lines from the location   | Always                   |
+| `warn`                         | `warning`, with file and lines from the location | Always                   |
+| `info` with `{ notice: true }` | `notice`, with file and lines from the location  | Always                   |
+| `info`                         | `info`                                           | Always                   |
+| `debug`, `trace`               | `debug`                                          | When debug logging is on |
+
+Flag a line as a notice when a reader of the run should see it but it is not a problem, such as a
+skipped step:
+
+```ts
+logger.info("Skipped ldconfig", { notice: true });
+```
 
 The level is `trace` when `core.isDebug()`, `RUNNER_DEBUG=1`, or `ACTIONS_STEP_DEBUG` is `true` or
 `1`, and `info` otherwise. It is read once when the logger is created.
@@ -86,19 +94,20 @@ import { ActionsTransport } from "@awalsh128/winston-github-actions";
 const logger = winston.createLogger({ transports: [new ActionsTransport()] });
 ```
 
-`error` and `warn` become annotations, pointing at `info.location` when a line has one. `debug` and
-`trace` become debug lines, and every other level becomes a plain log line.
+`error` and `warn` become annotations, pointing at `info.location` when a line has one, and so does
+an `info` line with `notice: true`. `debug` and `trace` become debug lines, and every other level
+becomes a plain log line.
 
 `maskSecret` is the runner's masking of the workflow log; other transports you add are not masked.
 
 ## Annotations beyond the limit
 
-Workflow commands show at most 10 errors and 10 warnings per step. `CheckRunTransport` collects
-errors and warnings that have a location, and reports them all as one check run through the
-[Checks API](https://docs.github.com/rest/checks/runs), 50 annotations per request, so they show on
-the pull request's diff. Pass it an Octokit, such as `getOctokit` from
-[`@actions/github`](https://github.com/actions/toolkit/tree/main/packages/github) (8.x; 9.x is
-ESM-only). The package itself needs no Octokit dependency.
+Workflow commands show at most 10 annotations of each level per step. `CheckRunTransport` collects
+errors, warnings and notices (`info` lines with `notice: true`) that have a location, and reports
+them all as one check run through the [Checks API](https://docs.github.com/rest/checks/runs), 50
+annotations per request, so they show on the pull request's diff. Pass it an Octokit, such as `getOctokit` from
+[`@actions/github`](https://github.com/actions/toolkit/tree/main/packages/github) (9.x). The package
+itself needs no Octokit dependency.
 
 ```ts
 import * as github from "@actions/github";
@@ -120,11 +129,11 @@ await checkRun.flush(); // one check run with every collected annotation
 
 > [!IMPORTANT]
 > The job needs `permissions: checks: write`. Pull requests from forks get a read-only token, so
-> `flush()` fails there. Lines without a location, and levels other than `error` and `warn`, are
-> not annotated; they still go to the workflow log.
+> `flush()` fails there. Only errors, warnings and notices with a location are
+> annotated; every line still goes to
+> the workflow log.
 
 ## Requirements
 
-`@actions/core` `>=1.10 <3` as a peer dependency, tested with 2.0.3. Version 3 is ESM-only and this
-package is CommonJS, so it is not supported yet. The package re-exports
+`@actions/core` 3 or later as a peer dependency. Both are ESM-only. The package re-exports
 [`@awalsh128/winston-host`](https://github.com/awalsh128/winston-host-adapters/tree/staging/packages/winston-host#readme).
