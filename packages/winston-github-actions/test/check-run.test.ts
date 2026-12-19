@@ -95,7 +95,7 @@ describe("CheckRunTransport", () => {
     });
   });
 
-  it("ignores lines without a location and levels other than error and warn", async () => {
+  it("ignores lines without a location and levels other than error, warn and notice", async () => {
     logger.error("no location");
     logger.forLocation({ path: "a.ts", line: 1 }).info("info");
     await flush();
@@ -103,6 +103,20 @@ describe("CheckRunTransport", () => {
     expect(transport.pending).to.equal(0);
     expect(await transport.flush()).to.be.undefined;
     expect(octokit.calls).to.be.empty;
+  });
+
+  it("reports a located notice as a notice annotation and counts it", async () => {
+    logger.forLocation({ path: "a.ts", line: 2 }).info("skipped", { notice: true });
+    await flush();
+
+    await transport.flush();
+
+    expect(octokit.calls[0]!.params.output).to.deep.include({
+      summary: "0 error(s), 0 warning(s), and 1 notice(s) were logged.",
+      annotations: [
+        { path: "a.ts", start_line: 2, end_line: 2, annotation_level: "notice", message: "skipped" },
+      ],
+    });
   });
 
   it("annotates line 1 when the location has no line, and drops columns on multi-line ranges", async () => {

@@ -15,7 +15,7 @@ export interface CheckAnnotation {
   end_line: number;
   start_column?: number;
   end_column?: number;
-  annotation_level: "warning" | "failure";
+  annotation_level: "notice" | "warning" | "failure";
   message: string;
 }
 
@@ -55,6 +55,20 @@ export interface ChecksOctokit {
   };
 }
 
+/** The annotation level of a line, or undefined when the line is not annotated. */
+function annotationLevelOf(info: TransformableInfo): CheckAnnotation["annotation_level"] | undefined {
+  switch (String(info[LEVEL] ?? info.level)) {
+    case "error":
+      return "failure";
+    case "warn":
+      return "warning";
+    case "info":
+      return info.notice === true ? "notice" : undefined;
+    default:
+      return undefined;
+  }
+}
+
 /** Options for `CheckRunTransport`. */
 export interface CheckRunTransportOptions extends TransportStream.TransportStreamOptions {
   /** An Octokit with the Checks API, such as `github.getOctokit(token)`. */
@@ -68,10 +82,10 @@ export interface CheckRunTransportOptions extends TransportStream.TransportStrea
 }
 
 /**
- * Winston transport that collects the errors and warnings that have a location, and reports them
- * as one check run with annotations when `flush()` is called.
+ * Winston transport that collects the errors, warnings and notices that have a location, and
+ * reports them as one check run with annotations when `flush()` is called.
  *
- * Workflow commands (`core.error`) show at most 10 errors and 10 warnings per step. The Checks API
+ * Workflow commands (`core.error`) show at most 10 annotations of each level per step. The Checks API
  * takes any number of annotations, 50 per request, and shows them on the pull request's diff. The
  * workflow's token needs `checks: write`; pull requests from forks get a read-only token, so
  * `flush()` fails there.
@@ -99,16 +113,16 @@ export class CheckRunTransport extends TransportStream {
 
   override log(info: TransformableInfo, next: () => void): void {
     setImmediate(() => this.emit("logged", info));
-    const level = String(info[LEVEL] ?? info.level);
+    const annotationLevel = annotationLevelOf(info);
     const location = getLocation(info);
-    if (location && (level === "error" || level === "warn")) {
+    if (location && annotationLevel) {
       const line = location.line ?? 1;
       const endLine = location.endLine ?? line;
       const annotation: CheckAnnotation = {
         path: location.path,
         start_line: line,
         end_line: endLine,
-        annotation_level: level === "error" ? "failure" : "warning",
+        annotation_level: annotationLevel,
         message: String(info[MESSAGE] ?? info.message ?? ""),
       };
       // GitHub only accepts columns on single-line annotations.
@@ -137,10 +151,18 @@ export class CheckRunTransport extends TransportStream {
       return undefined;
     }
 
-    const errors = annotations.filter((a) => a.annotation_level === "failure").length;
+    const count = (level: CheckAnnotation["annotation_level"]) =>
+      annotations.filter((a) => a.annotation_level === level).length;
+    const notices = count("notice");
+    const counts = [`${count("failure")} error(s)`, `${count("warning")} warning(s)`];
+    if (notices > 0) {
+      counts.push(`${notices} notice(s)`);
+    }
+
+    const summary = `${new Intl.ListFormat("en-US").format(counts)} were logged.`;
     const output = (batch: CheckAnnotation[]): CheckOutput => ({
       title: this.name,
-      summary: `${errors} error(s) and ${annotations.length - errors} warning(s) were logged.`,
+      summary,
       annotations: batch,
     });
     const { owner, repo, sha } = this.target;
