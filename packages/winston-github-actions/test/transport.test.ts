@@ -61,11 +61,14 @@ describe("ActionsTransport", () => {
     { level: "error", command: "error" },
     { level: "warn", command: "warning" },
     { level: "info", command: "notice" },
+    { level: "http", command: "info" },
+    { level: "verbose", command: "info" },
     { level: "debug", command: "debug" },
+    { level: "silly", command: "debug" },
   ]) {
     it(`writes a ${level} line flagged as a notice through ${command}`, async () => {
       const core = fakeCore();
-      const logger = winston.createLogger({ level: "debug", transports: [new ActionsTransport({ core })] });
+      const logger = winston.createLogger({ level: "silly", transports: [new ActionsTransport({ core })] });
 
       logger.log(level, "skipped", { notice: true });
       await flush();

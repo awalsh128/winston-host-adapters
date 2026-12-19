@@ -48,6 +48,9 @@ skipped step:
 logger.info("Skipped ldconfig", { notice: true });
 ```
 
+Only `info` lines can be notices; the flag is ignored on `verbose` and every other level. Set it on the
+lines themselves: on a child logger or in `defaultMeta`, it turns every `info` line into an annotation.
+
 The level is `trace` when `core.isDebug()`, `RUNNER_DEBUG=1`, or `ACTIONS_STEP_DEBUG` is `true` or
 `1`, and `info` otherwise. It is read once when the logger is created.
 

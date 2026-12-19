@@ -87,10 +87,12 @@ export class ActionsTransport extends TransportStream {
     setImmediate(() => this.emit("logged", info));
     // `info[MESSAGE]` is the formatted line when the transport has a format; otherwise the message.
     const message = String(info[MESSAGE] ?? info.message ?? "");
-    const command = commandFor(String(info[LEVEL] ?? info.level ?? "info"));
+    const level = String(info[LEVEL] ?? info.level ?? "info");
+    const command = commandFor(level);
     if (command === "error" || command === "warning") {
       this.core[command](message, toAnnotation(getLocation(info)));
-    } else if (command === "info" && info.notice === true && this.core.notice) {
+    } else if (level === "info" && info.notice === true && this.core.notice) {
+      // The level, not the command: `verbose`, `http` and unknown levels are written through `info` too.
       this.core.notice(message, toAnnotation(getLocation(info)));
     } else {
       this.core[command](message);
