@@ -46,6 +46,7 @@ skipped step:
 
 ```ts
 logger.info("Skipped ldconfig", { notice: true });
+logger.forLocation({ path: "src/app.ts", line: 3 }).info("Skipped a check", { notice: true }); // annotates that line
 ```
 
 Only `info` lines can be notices; the flag is ignored on `verbose` and every other level. Set it on the
