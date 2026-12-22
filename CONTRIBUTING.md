@@ -21,6 +21,21 @@ typechecks and tests.
 
 Keep host-specific imports out of `winston-host`. A new host is a new package that implements `Host`.
 
+### Integration test
+
+`npm run test:integration` runs `winston-vscode` in real VS Code, desktop and web, through a small
+extension in [`integration/winston-vscode`](integration/winston-vscode). The extension is not a
+workspace and is never published. It covers what the unit tests' fake `vscode` module can't: the
+files `npm pack` ships, the `browser` entry through a bundler, and what the output channel shows.
+
+The first run downloads VS Code and a headless Chromium. The desktop half opens a window; on Linux
+without a display, run it as `xvfb-run -a npm run test:integration`. In CI it is the
+[VS Code Integration workflow](.github/workflows/vscode-integration.yml), which runs only when
+`winston-vscode`, `winston-host` or the test itself changes. Don't make it a required check: GitHub
+never reports it on other pull requests, so they could not merge.
+
+### Git hooks
+
 Two git hooks run locally:
 
 | Hook         | Runs                                                                         |
