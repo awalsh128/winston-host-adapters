@@ -124,7 +124,8 @@ logger.trace("Entering resolve()");
 
 - `outputChannel`: the `vscode.LogOutputChannel` it writes to.
 - `setLevel(level)`: sets the level from code, such as from a setting. `"off"` silences the logger.
-  A later change to the channel's level replaces it.
+  A later change to the channel's level replaces it. Lines below the channel's level still don't show
+  in it (see [Limitations](#limitations)).
 - `forDocument(uri, range?)`: a child logger whose lines start with the document's
   workspace-relative path and the range's 1-based lines, such as `src/app.ts[3:6]: `.
 - `setFileLogging(filepath?, baseDir?)`: see [File logging](#file-logging).
@@ -234,6 +235,9 @@ To type-check against that build, set `"customConditions": ["browser"]` in the w
 
 - Levels follow the output channel. If you call `setLevel()`, the next change the user makes to the
   channel's level replaces it.
+- `setLevel()` can't show lines below the channel's level, because VS Code drops them and only the user can
+  change that level. To see `debug` or `trace` lines in the channel, the user sets its level with
+  **Developer: Set Log Level...**. Log files and other transports still get the lines `setLevel()` enables.
 - `forDocument()` is only on `ExtensionLogger`, not on the child loggers it returns. For more
   context on a document logger, use `child()`, and render the metadata with a custom `format`.
 - `LogOutputChannel` adds its own timestamp and level, so `format` only sets the rest of the line.
