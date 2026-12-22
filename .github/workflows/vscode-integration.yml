@@ -37,21 +37,5 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
-      - name: Find the latest VS Code version
-        id: vscode
-        run: |
-          set -euo pipefail
-          version="$(curl -fsSL --retry 3 https://update.code.visualstudio.com/api/releases/stable | jq -er '.[0]')"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Cache VS Code and Chromium
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            integration/winston-vscode/.vscode-test
-            integration/winston-vscode/.vscode-test-web
-            ~/.cache/ms-playwright
-          key: vscode-${{ runner.os }}-${{ steps.vscode.outputs.version }}-${{ hashFiles('integration/winston-vscode/package-lock.json') }}
-
       - name: Integration test
         run: xvfb-run -a npm run test:integration
