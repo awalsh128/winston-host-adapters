@@ -19,6 +19,7 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
+    "test:integration": "npm ci --ignore-scripts --prefix integration/winston-vscode && npm test --prefix integration/winston-vscode",
     "check": "npm run build && npm run typecheck && npm test",
     "docs:api": "npm run docs:api --workspaces --if-present && node scripts/docs-index.mjs",
     "format": "prettier --write .",
