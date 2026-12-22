@@ -186,15 +186,20 @@ logger.info(`Scan finished in ${benchmark.getDeltaAsText()}`);
 
 ### `DisposableBenchmark`
 
-A `Benchmark` that logs when it is disposed, such as at the end of a scope with `using`. The lambda
-returns the level and the message, and the elapsed time is appended to it. The lambda runs only on
-disposal, and only when the logger is not silent, and nothing is logged when its level is disabled.
+A `Benchmark` that logs when it is disposed: call `dispose()`, such as in a `finally` block, or add it
+to `context.subscriptions`. The lambda returns the level and the message, and the elapsed time is
+appended to it. The lambda runs only on disposal, and only when the logger is not silent, and nothing
+is logged when its level is disabled.
 
 ```ts
 async function scan() {
-  using _ = new DisposableBenchmark(logger, () => ({ level: "debug", message: "Scan finished" }));
-  await doScan();
-} // Logs "Scan finished (42ms)" at debug level
+  const benchmark = new DisposableBenchmark(logger, () => ({ level: "debug", message: "Scan finished" }));
+  try {
+    await doScan();
+  } finally {
+    benchmark.dispose(); // Logs "Scan finished (42ms)" at debug level
+  }
+}
 ```
 
 ### Formatting
