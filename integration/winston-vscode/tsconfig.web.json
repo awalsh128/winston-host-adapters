@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Resolves winston-vscode's browser types, as its README tells web extensions to.
+    "customConditions": ["browser"]
+  }
+}

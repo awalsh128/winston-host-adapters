@@ -1,0 +1,60 @@
+{
+  "name": "winston-vscode-fixture",
+  "displayName": "Winston VS Code Fixture",
+  "description": "Test extension that runs the packed winston-vscode in desktop and web VS Code. Never published.",
+  "publisher": "awalsh128-test",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "main": "dist/desktop/extension.js",
+  "browser": "dist/web/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "configuration": {
+      "title": "Winston VS Code Fixture",
+      "properties": {
+        "winstonVscodeFixture.greeting": {
+          "type": "string",
+          "default": "hello",
+          "description": "A setting for the logger to print."
+        },
+        "winstonVscodeFixture.logLevel": {
+          "type": "string",
+          "enum": [
+            "trace",
+            "debug",
+            "info",
+            "warn",
+            "error",
+            "none",
+            "off"
+          ],
+          "default": "info",
+          "description": "The level of the extension's own logger."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node run-tests.mjs"
+  },
+  "devDependencies": {
+    "@types/chai": "^5.2.3",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.8",
+    "@types/vscode": "~1.74.0",
+    "@vscode/test-electron": "~3.1.0",
+    "@vscode/test-web": "^0.0.81",
+    "chai": "^6.3.0",
+    "esbuild": "^0.28.2",
+    "mocha": "^12.0.3",
+    "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "glob": ">=14.0.3",
+    "minimatch": ">=11.0.2"
+  }
+}

@@ -1,0 +1,41 @@
+name: VS Code Integration
+
+# Runs winston-vscode in real VS Code, desktop and web. Path-filtered, so it must not be a required check:
+# GitHub would leave it pending on every pull request that doesn't match.
+on:
+  pull_request:
+    paths: &paths
+      - packages/winston-vscode/**
+      - packages/winston-host/**
+      - integration/winston-vscode/**
+      - .github/workflows/vscode-integration.yml
+  push:
+    branches: [main, staging]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a PR supersedes its running checks; other runs are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Not named "test", which is the required check in ci.yml.
+  vscode-integration:
+    name: VS Code integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Integration test
+        run: xvfb-run -a npm run test:integration

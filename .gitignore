@@ -2,3 +2,5 @@ node_modules/
 dist/
 docs/api/
 *.log
+.vscode-test/
+.vscode-test-web/

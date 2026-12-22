@@ -27,10 +27,11 @@ updates:
       # the release flow is reworked.
       - dependency-name: "awalsh128/npm-publish-strict"
 
-  # The library's own dependencies.
+  # The library's own dependencies, and the integration test's, which has its own lockfile.
   - package-ecosystem: npm
     directories:
       - "/"
+      - "/integration/winston-vscode"
     target-branch: staging
     schedule:
       interval: weekly
