@@ -86,8 +86,8 @@ export class ActionsLogger extends HostLogger {
   }
 
   /**
-   * Starts a log group and a stopwatch. Dispose it, such as with `using`, to end the group and log
-   * the time.
+   * Starts a log group and a stopwatch. Call its `dispose()`, such as in a `finally` block, to end the
+   * group and log the time.
    *
    * @param title The group's title, also logged with the elapsed time.
    * @param level The level to log the time at. Defaults to `info`.
